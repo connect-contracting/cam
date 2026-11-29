@@ -105,17 +105,16 @@ async function startCam(){
   $('v').srcObject=stream}
  catch(e){$('msg').style.display='flex';$('msg').innerHTML='تعذر فتح الكاميرا.<br>اسمح للموقع باستخدام الكاميرا من إعدادات المتصفح ثم أعد فتح الصفحة.<br><br><button class="chip" style="flex:none;padding:10px 20px" id="fbb">استخدم كاميرا الهاتف</button>';$('fbb').onclick=()=>$('fb').click()}}
 function drawStamp(ctx,w,h,d){
- const l=lines(d);const rows=[l.l1,l.l2,l.l3,l.l4];
- const base=Math.max(w,h)/60,fs=Math.round(base*1.9),pad=Math.round(base*.9),lh=Math.round(fs*1.3);
+ const l=lines(d);const rows=[(l.l1==='—'?'':l.l1+'  |  ')+l.l2,l.l3+'  |  '+l.l4];
+ const M=Math.max(w,h),fs=Math.max(11,Math.round(M/72)),pad=Math.round(fs*.45),lh=Math.round(fs*1.22);
  const bh=pad*2+lh*rows.length;
- ctx.fillStyle='rgba(8,24,46,.72)';ctx.fillRect(0,h-bh,w,bh);
- ctx.fillStyle='#22c7e8';ctx.fillRect(0,h-bh,w,Math.max(3,Math.round(base*.2)));
+ ctx.fillStyle='rgba(8,24,46,.62)';ctx.fillRect(0,h-bh,w,bh);
+ ctx.fillStyle='#22c7e8';ctx.fillRect(0,h-bh,w,Math.max(1,Math.round(fs*.1)));
  ctx.textBaseline='top';ctx.direction='ltr';ctx.textAlign='left';
- let y=h-bh+pad;
- rows.forEach((t,i)=>{let size=i===0?fs*1.15:fs;const wt=i===0?'700':(i===1?'700':'500');const fam='ui-monospace,Consolas,"DejaVu Sans Mono",monospace';
-  ctx.font=`${wt} ${size}px ${fam}`;const mw=ctx.measureText(t).width,maxw=w-pad*2;if(mw>maxw){size=size*maxw/mw;ctx.font=`${wt} ${size}px ${fam}`}
-  ctx.fillStyle=i===0?'#fff':(i===1?'#22c7e8':'#dbe7f5');ctx.fillText(t,pad,y);y+=lh});
- if(LOGO.complete&&LOGO.naturalWidth){const lw=Math.round(w*.22),lh2=Math.round(lw*LOGO.naturalHeight/LOGO.naturalWidth),m=Math.round(w*.025);ctx.save();ctx.globalAlpha=.6;ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=Math.round(w*.006);ctx.drawImage(LOGO,w-lw-m,m,lw,lh2);ctx.restore()}
+ let y=h-bh+pad;const fam='ui-monospace,Consolas,"DejaVu Sans Mono",monospace';
+ rows.forEach((t,i)=>{let size=fs;const wt=i===0?'700':'500';ctx.font=`${wt} ${size}px ${fam}`;const mw=ctx.measureText(t).width,maxw=w-pad*2;if(mw>maxw){size=size*maxw/mw;ctx.font=`${wt} ${size}px ${fam}`}
+  ctx.fillStyle=i===0?'#fff':'#dbe7f5';ctx.fillText(t,pad,y);y+=lh});
+ if(LOGO.complete&&LOGO.naturalWidth){const lw=Math.round(w*.13),lh2=Math.round(lw*LOGO.naturalHeight/LOGO.naturalWidth),m=Math.round(w*.02);ctx.save();ctx.globalAlpha=.6;ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=Math.round(w*.004);ctx.drawImage(LOGO,w-lw-m,m,lw,lh2);ctx.restore()}
 }
 async function finish(canvas,d,vblob){
  const blob=vblob||await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.92));
