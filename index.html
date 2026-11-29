@@ -49,7 +49,7 @@ input::placeholder{color:#8aa3c4}
   <div id="msg"></div>
  </div>
  <div id="ctl">
-    <input id="site" placeholder="اسم السايت (مثال: D0854)" autocomplete="off">
+    <input id="site" placeholder="اسم السايت (مثال: D0854)" autocomplete="off" autocapitalize="characters"><div id="cloudst" style="display:none;font-size:12px;opacity:.85;text-align:center;padding:2px"></div>
   <div id="bar">
    <button class="side" id="gal">الصور</button>
    <button id="shut" aria-label="تصوير"></button>
@@ -59,7 +59,7 @@ input::placeholder{color:#8aa3c4}
 </div>
 <div id="review"><div id="ppeMsg"></div><img id="rimg"><video id="rvid" controls playsinline></video><div id="rbtn">
  <button id="rsave">حفظ</button><button id="rshare" class="sec">مشاركة</button><button id="rclose" class="sec">رجوع</button></div></div>
-<div id="gal2"><div class="row" id="gtabs" style="padding:10px"></div><div id="ggrid"></div><div id="rbtn"><button id="gshare">مشاركة المجموعة</button><button id="gpkg">مشاركة الباكيدج</button><button id="gclose" class="sec">رجوع</button></div></div>
+<div id="gal2"><div class="row" id="gtabs" style="padding:10px"></div><div id="ggrid"></div><div id="rbtn"><button id="gshare">مشاركة المجموعة</button><button id="gpkg">مشاركة الباكيدج</button><button id="glink" class="sec">رابط الفريق</button><button id="gclose" class="sec">رجوع</button></div></div>
 <div id="toast"></div>
 <input type="file" id="fb" accept="image/*" capture="environment" hidden>
 <script>
@@ -94,7 +94,7 @@ function lines(d){const t=stamp(d);const site=$('site').value.trim();return {l1:
 function tickLive(){const l=lines(new Date());$('live').innerHTML=[l.l1,l.l2,l.l3,l.l4].map(x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;')).join('<br>')}
 setInterval(tickLive,500);
 $('site').value=localStorage.getItem('site')||'';
-$('site').oninput=()=>localStorage.setItem('site',$('site').value);
+$('site').oninput=()=>{const v=$('site').value.toUpperCase().replace(/\s+/g,'');if(v!==$('site').value)$('site').value=v;localStorage.setItem('site',v);cloudStatus()};
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2200)}
 function startGPS(){if(!navigator.geolocation){$('gpsState').textContent='GPS غير متاح';return}
  navigator.geolocation.watchPosition(p=>{pos=p;$('gpsState').textContent='GPS ✓'},e=>{pos=null;$('gpsState').textContent='GPS ✗'},{enableHighAccuracy:true,maximumAge:5000,timeout:20000})}
@@ -124,7 +124,7 @@ async function finish(canvas,d,vblob){
  lastBlob=blob;
  const url=URL.createObjectURL(blob);showReview(blob,url);if(!blob.type.startsWith('video')&&ppeOn)runPPE(canvas);
  if(!blob.type.startsWith('video')){$('gal').style.backgroundImage=`url(${url})`;$('gal').textContent=''}
- await saveDB(blob,lastName,labelKey(),$('site').value.trim());await refreshCounts();
+ await saveDB(blob,lastName,labelKey(),$('site').value.trim());await refreshCounts();syncUp();cloudStatus();
 }
 let vidMode=false,rec=null,recT=0,recTimer=null,recRAF=null,recStream=null,micStream=null;
 $('mode').onclick=()=>{if(rec)return;vidMode=!vidMode;$('mode').textContent=vidMode?'فيديو':'صورة'};
@@ -159,7 +159,7 @@ $('rshare').onclick=async()=>{const f=new File([lastBlob],lastName,{type:lastBlo
  try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:lastName});else dl(lastBlob,lastName)}catch(e){}};
 let db;const req=indexedDB.open('connectcam',1);
 req.onupgradeneeded=()=>req.result.createObjectStore('p',{keyPath:'name'});
-req.onsuccess=()=>{db=req.result;lastThumb();refreshCounts()};
+req.onsuccess=()=>{db=req.result;lastThumb();refreshCounts();setTimeout(()=>{if(typeof syncUp==='function'){cloudStatus();syncUp()}},1500)};
 function saveDB(blob,name,label,site){return new Promise(r=>{if(!db)return r();const t=db.transaction('p','readwrite');t.objectStore('p').put({name,blob,label,site,ts:Date.now()});t.oncomplete=r;t.onerror=r})}
 function allDB(){return new Promise(r=>{const t=db.transaction('p').objectStore('p').getAll();t.onsuccess=()=>r(t.result.sort((a,b)=>b.ts-a.ts));t.onerror=()=>r([])})}
 async function refreshCounts(){const a=await allDB();counts={};a.forEach(x=>{const k=(x.site?x.site+' | ':'')+(x.label||'—');counts[k]=(counts[k]||0)+1})}
@@ -195,6 +195,39 @@ $('gpkg').onclick=async()=>{const cur=(window._galItems&&window._galItems[0])?wi
  toast('جاري تجهيز الباكيدج...');const r=await buildPackage(site);if(!r){toast('لا توجد ملفات لهذا السايت');return}
  const f=new File([r.zip],r.name,{type:'application/zip'});
  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:r.name})}else{dl(r.zip,r.name);toast('تم تنزيل '+r.name)}}catch(e){if(e&&e.name!=='AbortError')dl(r.zip,r.name)}};
+
+// ---------- team cloud sync (Google Drive via Apps Script web app owned by the team lead) ----------
+let cloud=null;try{cloud=JSON.parse(localStorage.getItem('cloud')||'null')}catch(e){}
+(function(){const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));
+ const st=(q.get('site')||'').toUpperCase().replace(/\s+/g,'');
+ if(h.get('u')&&h.get('k')){cloud={u:h.get('u'),k:h.get('k')};localStorage.setItem('cloud',JSON.stringify(cloud));toast('تم ربط الفريق ✓')}
+ if(st){$('site').value=st;localStorage.setItem('site',st)}
+ if(h.get('u')||q.get('site'))history.replaceState(null,'',location.pathname)})();
+let upl=new Set(JSON.parse(localStorage.getItem('upl')||'[]')),syncing=false,lastErr='';
+const upKey=x=>x.site+'|'+x.name;
+function b64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)})}
+async function pending(){const a=await allDB();return a.filter(x=>x.site&&!upl.has(upKey(x)))}
+async function cloudStatus(){const el=$('cloudst');if(!cloud){el.style.display='none';return}
+ const a=await allDB(),site=$('site').value.trim(),mine=a.filter(x=>x.site===site),done=mine.filter(x=>upl.has(upKey(x))).length;
+ el.style.display='block';const all=await pending();
+ el.textContent=(site?`☁ ${site}: تم رفع ${done} من ${mine.length}`:'☁ مربوط بالفريق')+(all.length?` — ${all.length} في الانتظار (اضغط للرفع)`:' ✓')+(lastErr?' ⚠':'')}
+$('cloudst').onclick=()=>syncUp(true);
+async function syncUp(manual){if(!cloud||syncing||!db)return;if(!navigator.onLine){if(manual)toast('لا يوجد إنترنت، هيرفع تلقائيًا لما يرجع');return}
+ syncing=true;lastErr='';let n=0;
+ try{for(const x of await pending()){
+   if(x.blob.size>30*1024*1024){lastErr='ملف كبير';continue}
+   $('cloudst').textContent='☁ جاري الرفع… '+x.name;
+   const body=JSON.stringify({k:cloud.k,site:x.site,path:(x.label||'').split('>').map(t=>t.trim().replace(/[\\/:*?"<>|]/g,'-')).filter(t=>t&&t!=='—').join('/'),name:x.name,mime:x.blob.type,data:await b64(x.blob)});
+   const r=await fetch(cloud.u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});const j=await r.json();
+   if(!j.ok){lastErr=j.error||'error';if(j.error==='auth')toast('كود الفريق غير صحيح، اطلب رابط جديد');break}
+   upl.add(upKey(x));localStorage.setItem('upl',JSON.stringify([...upl]));n++}}
+ catch(e){lastErr='net'}
+ syncing=false;await cloudStatus();if(manual||n)toast(lastErr?'تعذر رفع بعض الملفات، هيعيد المحاولة':'تم الرفع ✓ ('+n+')')}
+window.addEventListener('online',()=>syncUp());setInterval(()=>syncUp(),60000);
+$('glink').onclick=async()=>{const site=$('site').value.trim();if(!cloud){toast('الفريق غير مربوط بعد');return}
+ const url=location.origin+location.pathname+'?site='+encodeURIComponent(site)+'#u='+encodeURIComponent(cloud.u)+'&k='+encodeURIComponent(cloud.k);
+ const t='افتح اللينك ده لتصوير السايت '+(site||'')+' (هيتربط بالفريق ويكتب رقم السايت لوحده)';
+ try{if(navigator.share)await navigator.share({title:'Connect Cam '+site,text:t,url});else{await navigator.clipboard.writeText(url);toast('تم نسخ الرابط')}}catch(e){}};
 $('gclose').onclick=()=>$('gal2').style.display='none';
 $('gshare').onclick=async()=>{const a=window._galItems||[];if(!a.length)return;const fs=a.map(x=>new File([x.blob],x.name,{type:x.blob.type}));
  try{if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs,title:galKey||''});else toast('المشاركة غير مدعومة، افتح كل صورة واحفظها')}catch(e){}};
