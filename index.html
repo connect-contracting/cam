@@ -59,7 +59,7 @@ input::placeholder{color:#8aa3c4}
 </div>
 <div id="review"><div id="ppeMsg"></div><img id="rimg"><video id="rvid" controls playsinline></video><div id="rbtn">
  <button id="rsave">حفظ</button><button id="rshare" class="sec">مشاركة</button><button id="rclose" class="sec">رجوع</button></div></div>
-<div id="gal2"><div class="row" id="gtabs" style="padding:10px"></div><div id="ggrid"></div><div id="rbtn"><button id="gshare">مشاركة كل صور المجموعة</button><button id="gclose" class="sec">رجوع</button></div></div>
+<div id="gal2"><div class="row" id="gtabs" style="padding:10px"></div><div id="ggrid"></div><div id="rbtn"><button id="gshare">مشاركة المجموعة</button><button id="gpkg">مشاركة الباكيدج</button><button id="gclose" class="sec">رجوع</button></div></div>
 <div id="toast"></div>
 <input type="file" id="fb" accept="image/*" capture="environment" hidden>
 <script>
@@ -172,7 +172,29 @@ async function openGal(){const all=await allDB();const keys=[...new Set(all.map(
  const a=all.filter(x=>keyOf(x)===galKey);
  const g=$('ggrid');g.innerHTML=a.length?'':'<p style="grid-column:1/-1;text-align:center;opacity:.7">لا توجد صور بعد</p>';
  a.forEach(x=>{const isv=x.blob.type.startsWith('video');const im=document.createElement(isv?'video':'img');im.src=URL.createObjectURL(x.blob);if(isv){im.muted=true;im.preload='metadata'}im.onclick=()=>{lastBlob=x.blob;lastName=x.name;showReview(x.blob,im.src)};g.appendChild(im)});
- $('gal2').style.display='flex';window._galItems=a}
+ $('gal2').style.display='flex';window._galItems=a;$('gpkg').textContent='مشاركة الباكيدج'+(a[0]&&a[0].site?' ('+a[0].site+'.zip)':'')}
+
+// ---------- share whole site package as ZIP (no external libs) ----------
+const CRCT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+async function makeZip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+ const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1)),dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate());
+ for(const f of files){const nm=enc.encode(f.path),data=new Uint8Array(await f.blob.arrayBuffer()),crc=crc32(data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+  parts.push(h.buffer,nm,data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cd.push(c.buffer,nm);off+=30+nm.length+data.length}
+ let cs=0;cd.forEach(x=>cs+=x.byteLength||x.length);
+ const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cd,e.buffer],{type:'application/zip'})}
+const cleanSeg=x=>x.replace(/[\\/:*?"<>|]/g,'-').trim()||'-';
+async function buildPackage(site){const all=(await allDB()).filter(x=>(x.site||'')===site);if(!all.length)return null;const used={};
+ const files=all.reverse().map(x=>{const segs=(x.label||'').split('>').map(cleanSeg).filter(Boolean);let p=(segs.length?segs.join('/')+'/':'')+x.name;if(used[p]){const i=p.lastIndexOf('.');p=p.slice(0,i)+'_'+used[p]+p.slice(i);used[p]=1}else used[p]=1;return{path:p,blob:x.blob}});
+ return{zip:await makeZip(files),count:files.length,name:cleanSeg(site||'package')+'.zip'}}
+$('gpkg').onclick=async()=>{const cur=(window._galItems&&window._galItems[0])?window._galItems[0].site:$('site').value.trim();const site=cur||'';
+ toast('جاري تجهيز الباكيدج...');const r=await buildPackage(site);if(!r){toast('لا توجد ملفات لهذا السايت');return}
+ const f=new File([r.zip],r.name,{type:'application/zip'});
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:r.name})}else{dl(r.zip,r.name);toast('تم تنزيل '+r.name)}}catch(e){if(e&&e.name!=='AbortError')dl(r.zip,r.name)}};
 $('gclose').onclick=()=>$('gal2').style.display='none';
 $('gshare').onclick=async()=>{const a=window._galItems||[];if(!a.length)return;const fs=a.map(x=>new File([x.blob],x.name,{type:x.blob.type}));
  try{if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs,title:galKey||''});else toast('المشاركة غير مدعومة، افتح كل صورة واحفظها')}catch(e){}};
@@ -212,13 +234,13 @@ function analyse(det,W,H){
 function annotate(canvas,det,res){
  const sc=Math.min(1,1100/Math.max(canvas.width,canvas.height));const c=document.createElement('canvas');c.width=Math.round(canvas.width*sc);c.height=Math.round(canvas.height*sc);const x=c.getContext('2d');x.drawImage(canvas,0,0,c.width,c.height);
  const col={0:'#22c55e',1:'#ef4444',2:'#f59e0b',3:'#60a5fa',4:'#a3e635'};x.lineWidth=Math.max(2,c.width/300);x.font=`bold ${Math.max(11,Math.round(c.width/45))}px sans-serif`;
- det.forEach(b=>{if(b.c===3&&!res.persons.includes(b))return;const bb=b.b.map(v=>v*sc);x.strokeStyle=res.flagged.includes(b)?'#ef4444':col[b.c];x.strokeRect(bb[0],bb[1],bb[2]-bb[0],bb[3]-bb[1]);x.fillStyle=x.strokeStyle;x.fillText(PCLS[b.c],bb[0]+2,Math.max(12,bb[1]-3))});
+ det.forEach(b=>{if(b.c===2||b.c===4)return;if(b.c===3&&!res.persons.includes(b))return;const bb=b.b.map(v=>v*sc);x.strokeStyle=res.flagged.includes(b)?'#ef4444':col[b.c];x.strokeRect(bb[0],bb[1],bb[2]-bb[0],bb[3]-bb[1]);x.fillStyle=x.strokeStyle;x.fillText(PCLS[b.c],bb[0]+2,Math.max(12,bb[1]-3))});
  return c.toDataURL('image/jpeg',0.82)}
 async function runPPE(canvas){
  const m=$('ppeMsg');m.className='';m.style.display='block';m.textContent='جاري فحص السلامة…';
  try{const det=await detect(canvas);const res=analyse(det,canvas.width,canvas.height);
   if(!res.persons.length){m.className='';m.innerHTML='لم يتم رصد أشخاص في الصورة<small>فحص أولي تلقائي</small>'}
-  else{const parts=[];if(res.missing)parts.push(`يُحتمل عدم ارتداء خوذة لدى ${res.missing} من ${res.persons.length}`);if(res.vestMissing)parts.push('ويُحتمل عدم ارتداء سترة عاكسة');
+  else{const parts=[];if(res.missing)parts.push(`يُحتمل عدم ارتداء خوذة لدى ${res.missing} من ${res.persons.length}`);
    if(parts.length){m.className='warn';m.innerHTML='⚠ '+parts.join(' ')+' — راجع بنفسك<small>فحص أولي تلقائي وقد يخطئ. الحذاء الأمان غير مشمول بالفحص.</small>'}
    else{m.className='ok';m.innerHTML='✓ لم تُرصد مخالفة خوذة ظاهرة<small>فحص أولي تلقائي وقد يخطئ. الحذاء الأمان غير مشمول بالفحص.</small>'}}
   $('rimg').src=annotate(canvas,det,res);window._ppeRes=res;
