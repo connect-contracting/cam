@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1f3a">
-<link rel="manifest" href="2-manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="4-icon-192.png">
 <link rel="apple-touch-icon" href="4-icon-192.png">
 <title>كاميرا كونكت</title>
@@ -140,7 +140,7 @@ $('gclose').onclick=()=>$('gal2').style.display='none';
 $('gshare').onclick=async()=>{const a=window._galItems||[];if(!a.length)return;const fs=a.map(x=>new File([x.blob],x.name,{type:'image/jpeg'}));
  try{if(navigator.canShare&&navigator.canShare({files:fs}))await navigator.share({files:fs,title:galLabel});else toast('المشاركة غير مدعومة، افتح كل صورة واحفظها')}catch(e){}};
 renderChips();startGPS();startCam();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('3-sw.js').catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
